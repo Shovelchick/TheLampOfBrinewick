@@ -35,7 +35,7 @@ not using the this section, comment this divider out.
 
   <h1>Source Code Repository README.md Template</h1>
 
-  ![RELEASE](https://img.shields.io/badge/Release\/Version-YY.MM.0.0-teal)&nbsp;
+  ![RELEASE](https://img.shields.io/badge/Release\/Version-0.0.1-teal)&nbsp;
   ![STAGE](https://img.shields.io/badge/ALPHA/BETA-red)&nbsp; <!-- Alpha = Red, Beta = Yellow, Stable = Green -->
   ![LICENSE](https://img.shields.io/badge/License-Apache-blue)&nbsp;
   ![Build](https://img.shields.io/badge/Build-Passing-brightgreen)
