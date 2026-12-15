@@ -123,22 +123,39 @@ public static class FancyCompositor
             }
     }
 
-    /// <summary>Drifting sea fog over the room view (rows 0..<paramref name="rows"/> of the frame).</summary>
+    // Sample the moving banks on a coarse grid and interpolate at display resolution.
+    private const int Step = 8;
+    private const int Stride = World.W * K / Step + 1;
+    private static readonly float[] Mist = new float[Stride * (World.PlayH * K / Step + 1)];
+
+    /// <summary>Drifts overlapping banks of sea mist across the distant scenery.</summary>
     public static void Fog(Canvas hi, float density, float t, int rows)
     {
         var fog = P.Fog;
+        Parallel.For(0, rows / Step + 1, j =>
+        {
+            float y = j * Step;
+            float distance = (y / rows - 0.47f) / 0.29f;
+            float depth = MathF.Exp(-distance * distance);
+            for (int i = 0; i < Stride; i++)
+            {
+                float x = i * Step;
+                float bank = Stylizer.Fbm((x - t * 12) / 245, y / 85 + t * 0.018f, 97);
+                float curl = Stylizer.Fbm((x - t * 26) / 118, y / 32 + bank * 1.7f, 113, 3);
+                float cloud = Math.Clamp(1.6f * bank + curl - 0.91f, 0, 1);
+                Mist[j * Stride + i] = density * (0.12f + depth * (0.18f + cloud * 1.15f));
+            }
+        });
         Parallel.For(0, rows, y =>
         {
-            float yl = y / (float)K;
-            float rowD = density * (0.55f + 0.45f * MathF.Sin(yl * 0.09f + t * 0.35f)) * (0.6f + 0.4f * (1 - yl / World.PlayH));
-            if (rowD <= 0) return;
-            int row = y * hi.W;
-            for (int x = 0; x < hi.W; x++)
+            float fy = y % Step / (float)Step;
+            for (int x = 0; x < hi.W; x += Step)
             {
-                float wisp = 0.75f + 0.25f * MathF.Sin(x * 0.011f + t * 0.3f + yl * 0.05f) * MathF.Sin(x * 0.0043f - t * 0.17f);
-                float a = Math.Clamp(rowD * wisp * 0.62f, 0, 1);
-                var p = hi.Px[row + x];
-                hi.Px[row + x] = new Color((byte)(p.R + (fog.R - p.R) * a), (byte)(p.G + (fog.G - p.G) * a), (byte)(p.B + (fog.B - p.B) * a), (byte)255);
+                int i = y / Step * Stride + x / Step;
+                float left = float.Lerp(Mist[i], Mist[i + Stride], fy);
+                float right = float.Lerp(Mist[i + 1], Mist[i + Stride + 1], fy);
+                for (int k = 0; k < Step; k++)
+                    Blend(ref hi.Px[y * hi.W + x + k], fog.R, fog.G, fog.B, float.Lerp(left, right, k / (float)Step));
             }
         });
     }

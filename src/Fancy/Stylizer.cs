@@ -37,6 +37,12 @@ public static class Stylizer
     [
         (P.Ink, Mat.Dark), (P.UiBg, Mat.Dark),
         (P.Navy, Mat.Air), (P.Indigo, Mat.Air), (P.Slate, Mat.Air), (P.Dusk, Mat.Air), (P.Haze, Mat.Air), (P.Pink, Mat.Air), (P.Peach, Mat.Air), (P.Fog, Mat.Air),
+        // Twilight passes close to the masonry palette between the sky stops.
+        (Color.Lerp(P.Dusk, P.Pink, 0.25f), Mat.Air),
+        (Color.Lerp(P.Dusk, P.Pink, 0.33f), Mat.Air),
+        (Color.Lerp(P.Dusk, P.Pink, 0.40f), Mat.Air),
+        (Color.Lerp(P.Dusk, P.Pink, 0.50f), Mat.Air),
+        (Color.Lerp(P.Dusk, P.Pink, 0.75f), Mat.Air),
         (P.Sea, Mat.Water), (P.SeaDeep, Mat.Water), (P.Teal, Mat.Water), (P.Foam, Mat.Water),
         (P.Sand, Mat.Sand), (P.SandDark, Mat.Sand), (P.SandLight, Mat.Sand),
         (P.Wood, Mat.Wood), (P.WoodDark, Mat.Wood), (P.WoodLight, Mat.Wood),
@@ -296,7 +302,8 @@ public static class Stylizer
         return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
     }
 
-    private static float Fbm(float x, float y, int s, int oct = 4)
+    /// <summary>Samples smooth, seeded noise at successively finer scales.</summary>
+    internal static float Fbm(float x, float y, int s, int oct = 4)
     {
         float sum = 0, amp = 0.5f, norm = 0;
         for (int i = 0; i < oct; i++)
@@ -328,10 +335,11 @@ public static class Stylizer
         {
             case Mat.Stone:
             {
-                Worley(x / 34f, y / 28f, s, out float f1, out float f2);
+                float wear = Fbm(x / 13, y / 11, s + 20) - 0.5f;
+                Worley(x / 44f + wear * 0.22f, y / 25f + wear * 0.31f, s, out float f1, out float f2);
                 float edge = Math.Clamp((f2 - f1) / 0.22f, 0, 1);
                 float n = Fbm(x / 9f, y / 9f, s + 3);
-                d = (n - 0.5f) * 0.32f - (1 - edge) * 0.17f + (Value(x / 1.3f, y / 1.3f, s + 5) - 0.5f) * 0.05f;
+                d = (n - 0.5f) * 0.43f + wear * 0.28f - (1 - edge) * 0.24f + (Value(x / 1.3f, y / 1.3f, s + 5) - 0.5f) * 0.05f;
                 h = edge * 0.5f + n * 0.5f;
                 break;
             }
@@ -344,11 +352,13 @@ public static class Stylizer
             }
             case Mat.Wood:
             {
-                float g = Fbm(x / 90f, y / 6f, s, 3);
+                float g = Fbm(x / 110f, y / 30f, s);
+                float pores = Value(x / 34, y / 2, s + 32);
+                float split = MathF.Max(0, pores - 0.73f) * 1.3f;
                 float grain = MathF.Sin((y + g * 46f) * 0.52f);
                 float fine = Value(x / 22f, y / 1.2f, s + 4) - 0.5f;
-                d = grain * 0.09f + fine * 0.14f;
-                h = grain * 0.22f + fine * 0.2f;
+                d = grain * 0.08f + fine * 0.21f + (g - 0.5f) * 0.38f - split;
+                h = grain * 0.13f + fine * 0.2f - split;
                 break;
             }
             case Mat.Roof:
@@ -371,13 +381,15 @@ public static class Stylizer
             case Mat.Water:
             {
                 float wave = MathF.Sin(y * 0.55f + Fbm(x / 70f, y / 14f, s) * 16f) * 0.5f + 0.5f;
-                float glint = Value(x / 14f, y / 1.6f, s + 6);
-                d = (wave - 0.5f) * 0.2f + (glint > 0.82f ? (glint - 0.82f) * 2.2f : 0f);
+                float swell = Fbm(x / 95, y / 16, s + 16);
+                float glint = Value(x / 18f, y / 1.8f + swell * 3, s + 6);
+                d = (wave - 0.5f) * 0.16f + (swell - 0.5f) * 0.46f
+                    + MathF.Max(0, glint + wave * 0.18f - 0.87f) * 2.5f;
                 h = wave * 0.2f;
                 break;
             }
             case Mat.Air:
-                d = (Fbm(x / 110f, y / 50f, s + 2, 3) - 0.5f) * 0.14f + (Value(x, y, s + 12) - 0.5f) * 0.012f;
+                d = (Fbm(x / 110f, y / 44f, s + 2, 5) - 0.5f) * 0.29f + (Value(x, y, s + 12) - 0.5f) * 0.012f;
                 h = 0;
                 break;
             case Mat.Dark:

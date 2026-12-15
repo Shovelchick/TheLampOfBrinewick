@@ -349,6 +349,8 @@ public static class Renderer
         Canvas.NoDither = false;
         FancyCompositor.OverlaySmooth(hi, Layer);
 
+        if (room.Fog > 0) FancyCompositor.Fog(hi, room.Fog, t, rows);
+
         foreach (var a in DrawOrder(w))
         {
             float scale = room.ScaleAt(a.Y) * a.SpriteScale;
@@ -368,7 +370,6 @@ public static class Renderer
         Canvas.NoDither = false;
         FancyCompositor.OverlaySmooth(hi, Layer);
 
-        if (room.Fog > 0) FancyCompositor.Fog(hi, room.Fog, t, rows);
         if (w.Brightness < 0.999f) hi.Brightness(w.Brightness, 0, rows);
     }
 }

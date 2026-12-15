@@ -2,7 +2,7 @@
 
   <h1>The Lamp of Brinewick</h1>
 
-  ![RELEASE](https://img.shields.io/badge/Release\/Version-0.0.2-teal)&nbsp;
+  ![RELEASE](https://img.shields.io/badge/Release\/Version-0.0.3-teal)&nbsp;
   ![STAGE](https://img.shields.io/badge/ALPHA-red)&nbsp;
   ![LICENSE](https://img.shields.io/badge/License-Apache-blue)&nbsp;
   ![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20MacOS%20%7C%20Linux-lightgrey)&nbsp;
