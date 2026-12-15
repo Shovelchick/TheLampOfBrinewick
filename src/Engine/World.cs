@@ -1,4 +1,5 @@
 using Microsoft.Xna.Framework;
+using BrinewickLamp.Fancy;
 using BrinewickLamp.Story;
 
 namespace BrinewickLamp.Engine;
@@ -41,6 +42,27 @@ public sealed class World
     public bool Quit { get; set; }
     public bool ConfirmQuit { get; set; }
     public bool AutoSkip { get; set; }
+
+    /// <summary>True while the textured Fancy graphics are shown instead of the procedural pixel art.</summary>
+    public bool Fancy { get; private set; }
+
+    /// <summary>A short status message drawn in the corner, and the seconds it has left.</summary>
+    public string? Toast { get; private set; }
+    public float ToastTime { get; private set; }
+
+    /// <summary>Switches between pixel art and Fancy graphics (F10). Does nothing but explain itself when the images are missing.</summary>
+    public void ToggleFancy()
+    {
+        if (!Fancy && !FancyAssets.Available)
+        {
+            ShowToast("Fancy images not found (fancy folder)");
+            return;
+        }
+        Fancy = !Fancy;
+        ShowToast(Fancy ? "Fancy mode: ON  (F10 to switch)" : "Fancy mode: OFF  (F10 to switch)");
+    }
+
+    private void ShowToast(string text) { Toast = text; ToastTime = 2.2f; }
 
     /// <summary>Lets tests/automation answer dialogue choices.</summary>
     public Func<string[], int>? ChoiceProvider { get; set; }
@@ -197,6 +219,7 @@ public sealed class World
     /// <summary>Advances the simulation.</summary>
     public void Tick(float dt)
     {
+        if (ToastTime > 0) ToastTime -= dt;
         if (ConfirmQuit) return;
         Time += dt;
         if (Mode == Mode.Playing && Room is not null)
@@ -399,7 +422,7 @@ public sealed class World
     public void ShowHelp()
     {
         if (Busy || Mode != Mode.Playing) return;
-        Run(Narr("Left-click: do the obvious thing (walk, talk, take, go).\nRight-click: look at something.\nOr pick a verb below, then click an object. To use an item, click it in your inventory, then click the target.", "Keys: 1-6 pick a verb, Space skips text, Esc cancels or quits, F2 gives a hint, F11 is fullscreen."));
+        Run(Narr("Left-click: do the obvious thing (walk, talk, take, go).\nRight-click: look at something.\nOr pick a verb below, then click an object. To use an item, click it in your inventory, then click the target.", "Keys: 1-6 pick a verb, Space skips text, Esc cancels or quits, F2 gives a hint, F10 switches Fancy graphics on or off, F11 is fullscreen."));
     }
 
     /// <summary>Shows a hint for the current situation.</summary>

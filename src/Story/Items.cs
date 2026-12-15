@@ -8,6 +8,9 @@ public static class Items
 {
     private static readonly Dictionary<string, ItemDef> Defs = [];
 
+    /// <summary>Every registered item.</summary>
+    public static IEnumerable<ItemDef> All => Defs.Values;
+
     /// <summary>Looks up an item definition.</summary>
     public static ItemDef Get(string id) => Defs[id];
 
