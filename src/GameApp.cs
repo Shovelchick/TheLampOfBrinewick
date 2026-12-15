@@ -2,6 +2,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using BrinewickLamp.Engine;
+using BrinewickLamp.Fancy;
 
 namespace BrinewickLamp;
 
@@ -12,7 +13,9 @@ public sealed class GameApp : Microsoft.Xna.Framework.Game
     private readonly World _world = new();
     private readonly Canvas _frame = new(World.W, World.H);
     private SpriteBatch _batch = null!;
+    private readonly Canvas _frameHi = new(World.W * Stylizer.K, World.H * Stylizer.K);
     private Texture2D _screen = null!;
+    private Texture2D _screenHi = null!;
     private Sfx? _sfx;
     private MouseState _prevMouse;
     private KeyboardState _prevKeys;
@@ -33,6 +36,7 @@ public sealed class GameApp : Microsoft.Xna.Framework.Game
     {
         _batch = new SpriteBatch(GraphicsDevice);
         _screen = new Texture2D(GraphicsDevice, World.W, World.H, false, SurfaceFormat.Color);
+        _screenHi = new Texture2D(GraphicsDevice, _frameHi.W, _frameHi.H, false, SurfaceFormat.Color);
         _sfx = new Sfx();
         _world.SoundRequested += _sfx.Play;
     }
@@ -83,6 +87,7 @@ public sealed class GameApp : Microsoft.Xna.Framework.Game
                 if (Pressed(Keys.D1 + i)) _world.SelectVerb((Verb)i);
             if (Pressed(Keys.F1)) _world.ShowHelp();
             if (Pressed(Keys.F2)) _world.ShowHint();
+            if (Pressed(Keys.F10)) _world.ToggleFancy();
             if (Pressed(Keys.F11) || (Pressed(Keys.Enter) && (k.IsKeyDown(Keys.LeftAlt) || k.IsKeyDown(Keys.RightAlt)))) _gdm.ToggleFullScreen();
         }
 
@@ -95,11 +100,20 @@ public sealed class GameApp : Microsoft.Xna.Framework.Game
 
     protected override void Draw(GameTime gameTime)
     {
-        Renderer.Compose(_world, _frame);
-        _screen.SetData(_frame.Px);
+        bool fancy = _world.Fancy;
+        if (fancy)
+        {
+            Renderer.ComposeFancy(_world, _frameHi);
+            _screenHi.SetData(_frameHi.Px);
+        }
+        else
+        {
+            Renderer.Compose(_world, _frame);
+            _screen.SetData(_frame.Px);
+        }
         GraphicsDevice.Clear(Color.Black);
-        _batch.Begin(samplerState: SamplerState.PointClamp);
-        _batch.Draw(_screen, _dest, Color.White);
+        _batch.Begin(samplerState: fancy ? SamplerState.LinearClamp : SamplerState.PointClamp);
+        _batch.Draw(fancy ? _screenHi : _screen, _dest, Color.White);
         _batch.End();
         base.Draw(gameTime);
     }

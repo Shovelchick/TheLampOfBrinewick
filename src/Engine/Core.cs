@@ -189,16 +189,19 @@ public sealed class Actor(string id, string name, Canvas[] frames, Color voice)
     public float SpriteScale { get; set; } = 1f;
     public bool Walking => _next < _path.Count;
 
-    /// <summary>Current sprite frame.</summary>
-    public Canvas Frame
+    /// <summary>Index of the current sprite frame.</summary>
+    public int FrameIndex
     {
         get
         {
-            if (Walking) return Frames[1 + ((int)(_anim * 6) & 1)];
-            if (Talking && Frames.Length > 3) return Frames[3 + ((int)(_anim * 5) & 1)];
-            return Frames[0];
+            if (Walking) return 1 + ((int)(_anim * 6) & 1);
+            if (Talking && Frames.Length > 3) return 3 + ((int)(_anim * 5) & 1);
+            return 0;
         }
     }
+
+    /// <summary>Current sprite frame.</summary>
+    public Canvas Frame => Frames[FrameIndex];
 
     /// <summary>Starts walking along a path.</summary>
     public void SetPath(List<Vector2> path) { _path = path; _next = 0; }

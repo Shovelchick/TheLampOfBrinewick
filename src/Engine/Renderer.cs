@@ -1,4 +1,5 @@
 using Microsoft.Xna.Framework;
+using BrinewickLamp.Fancy;
 using BrinewickLamp.Story;
 
 namespace BrinewickLamp.Engine;
@@ -16,39 +17,63 @@ public static class Renderer
             case Mode.Ended: DrawEnd(w, f); break;
             default: DrawPlaying(w, f); break;
         }
-        if (w.ConfirmQuit)
-        {
-            f.Rect(90, 70, 140, 44, P.Navy); f.Frame(90, 70, 140, 44, P.Lamp);
-            PixelFont.DrawCentered(f, "Quit the game?", 160, 82, P.White);
-            PixelFont.DrawCentered(f, "Y = quit     N = keep playing", 160, 98, P.Haze);
-        }
+        DrawQuitDialog(w, f);
+        DrawToast(w, f);
         DrawCursor(w, f);
+    }
+
+    private static void DrawQuitDialog(World w, Canvas f)
+    {
+        if (!w.ConfirmQuit) return;
+        f.Rect(90, 70, 140, 44, P.Navy); f.Frame(90, 70, 140, 44, P.Lamp);
+        PixelFont.DrawCentered(f, "Quit the game?", 160, 82, P.White);
+        PixelFont.DrawCentered(f, "Y = quit     N = keep playing", 160, 98, P.Haze);
+    }
+
+    private static void DrawToast(World w, Canvas f)
+    {
+        if (w.Toast is { } t && w.ToastTime > 0) PixelFont.Draw(f, t, 4, 3, P.Lamp, P.Ink);
     }
 
     private static void DrawPlaying(World w, Canvas f)
     {
+        if (w.Room is null) return;
+        DrawScene(w, f);
+        DrawHud(w, f, null);
+    }
+
+    private static void DrawScene(World w, Canvas f)
+    {
         var room = w.Room;
-        if (room is null) return;
         float t = w.Time;
 
         Array.Copy(room.Background.Px, f.Px, World.W * World.PlayH);
         room.Animate(f, t);
 
-        var drawables = new List<(float Y, Actor A)> { (w.Wren.Y, w.Wren) };
-        foreach (var a in room.Actors) if (a.Visible) drawables.Add((a.Y, a));
-        foreach (var (_, a) in drawables.OrderBy(d => d.Y))
+        foreach (var a in DrawOrder(w))
             f.BlitScaled(a.Frame, (int)MathF.Round(a.X), (int)MathF.Round(a.Y), room.ScaleAt(a.Y) * a.SpriteScale, a.FaceLeft);
 
         room.AnimateFront(f, t);
         if (room.Fog > 0) DrawFog(f, room.Fog, t);
         f.Brightness(w.Brightness, 0, World.PlayH);
+    }
 
+    private static IEnumerable<Actor> DrawOrder(World w)
+    {
+        var drawables = new List<Actor> { w.Wren };
+        foreach (var a in w.Room.Actors) if (a.Visible) drawables.Add(a);
+        return drawables.OrderBy(a => a.Y);
+    }
+
+    /// <summary>Score line, text boxes and the verb/inventory bar. Item icons are collected in <paramref name="icons"/> instead of drawn when it is given.</summary>
+    private static void DrawHud(World w, Canvas f, List<(string Item, int X, int Y)>? icons)
+    {
         if (w.Brightness > 0.5f)
         {
             PixelFont.Draw(f, $"Score: {w.Score} of {World.MaxScore}", 316 - PixelFont.Width($"Score: {w.Score} of {World.MaxScore}"), 3, P.White, P.Ink);
             DrawText(w, f);
         }
-        DrawUi(w, f);
+        DrawUi(w, f, icons);
     }
 
     private static void DrawFog(Canvas f, float density, float t)
@@ -103,7 +128,7 @@ public static class Renderer
         }
     }
 
-    private static void DrawUi(World w, Canvas f)
+    private static void DrawUi(World w, Canvas f, List<(string Item, int X, int Y)>? icons)
     {
         f.Rect(0, World.PlayH, World.W, World.H - World.PlayH, P.UiBg);
         f.Rect(0, World.PlayH, World.W, 1, P.UiEdge);
@@ -142,24 +167,27 @@ public static class Renderer
             bool sel = has && w.Inventory[s] == w.SelItem;
             f.Rect(sx, sy, 19, 19, sel ? P.Slate : P.Navy);
             f.Frame(sx, sy, 19, 19, sel ? P.Lamp : P.Indigo);
-            if (has) f.Blit(Items.Get(w.Inventory[s]).Icon, sx + 1, sy + 1);
+            if (has) { if (icons is null) f.Blit(Items.Get(w.Inventory[s]).Icon, sx + 1, sy + 1); else icons.Add((w.Inventory[s], sx + 1, sy + 1)); }
         }
     }
 
-    private static void DrawCursor(World w, Canvas f)
+    private static void DrawCursor(World w, Canvas f, List<(string Item, int X, int Y)>? icons = null)
     {
         int x = w.MouseX, y = w.MouseY;
         if (x < 0 || y < 0 || x >= World.W || y >= World.H) return;
         bool hot = w.Mode == Mode.Playing && !w.Busy && (w.HotspotAt(x, y) is not null || (y >= World.PlayH && World.SlotAt(x, y) is >= 0 and var s && s < w.Inventory.Count) || World.VerbAt(x, y) is not null);
         var fill = hot ? P.Lamp : P.White;
-        if (w.SelItem is { } it && y < World.PlayH + 40) f.Blit(Items.Get(it).Icon, x + 4, y + 4);
+        if (w.SelItem is { } it && y < World.PlayH + 40) { if (icons is null) f.Blit(Items.Get(it).Icon, x + 4, y + 4); else icons.Add((it, x + 4, y + 4)); }
         f.Poly(P.Ink, (x - 1, y - 1), (x + 9, y + 6), (x + 5, y + 7), (x + 7, y + 12), (x + 4, y + 13), (x + 2, y + 8), (x - 1, y + 11));
         f.Poly(fill, (x, y), (x + 7, y + 6), (x + 3, y + 6), (x + 5, y + 10), (x + 4, y + 10), (x + 2, y + 6), (x, y + 8));
     }
 
     // ---- title and ending cards ----------------------------------------------------
 
-    private static void DrawSky(Canvas f, float t, bool lit)
+    /// <summary>Paints the static title/ending backdrop (sky, sea and lighthouse with its lamp lit) for the Fancy image generator.</summary>
+    public static void PaintBackdrop(Canvas f) => DrawSky(f, 0, lit: true, beam: false);
+
+    private static void DrawSky(Canvas f, float t, bool lit, bool beam = true)
     {
         f.VGrad(0, 0, World.W, 120, P.Ink, P.Navy, P.Indigo, P.Slate);
         f.Speckle(0, 0, World.W, 80, P.White, 60, 7);
@@ -177,7 +205,11 @@ public static class Renderer
         f.Rect(210, 94, 36, 6, P.StoneDark);
         f.Rect(214, 74, 28, 20, lit ? P.Lamp : P.Navy);
         f.Poly(P.StoneDark, (210, 74), (246, 74), (228, 62));
-        if (lit)
+        if (lit && beam) DrawBeam(f, t);
+    }
+
+    private static void DrawBeam(Canvas f, float t)
+    {
         {
             float cos = MathF.Cos(t * 0.7f);
             int dir = cos >= 0 ? 1 : -1;
@@ -193,17 +225,27 @@ public static class Renderer
     private static void DrawTitle(World w, Canvas f)
     {
         DrawSky(f, w.Time, lit: true);
+        DrawTitleText(w, f);
+    }
+
+    private static void DrawTitleText(World w, Canvas f)
+    {
         PixelFont.DrawCentered(f, "THE LAMP OF", 100, 14, P.Lamp, P.Ink, 2);
         PixelFont.DrawCentered(f, "BRINEWICK", 100, 34, P.White, P.Ink, 3);
         PixelFont.DrawCentered(f, "A point-and-click adventure", 100, 66, P.Haze, P.Ink);
         if ((int)(w.Time * 1.6f) % 2 == 0) PixelFont.DrawCentered(f, "Click to begin", 160, 160, P.White, P.Ink);
         PixelFont.DrawCentered(f, "Left-click: do the obvious. Right-click: look.", 160, 178, P.Haze, P.Ink);
-        PixelFont.DrawCentered(f, "F1: help   F2: hint   F11: fullscreen", 160, 188, P.Haze, P.Ink);
+        PixelFont.DrawCentered(f, "F1: help   F2: hint   F10: fancy   F11: fullscreen", 160, 188, P.Haze, P.Ink);
     }
 
     private static void DrawEnd(World w, Canvas f)
     {
         DrawSky(f, w.Time, lit: true);
+        DrawEndText(w, f);
+    }
+
+    private static void DrawEndText(World w, Canvas f)
+    {
         PixelFont.DrawCentered(f, "THE END", 160, 20, P.Lamp, P.Ink, 4);
         PixelFont.DrawCentered(f, $"Final score: {w.Score} of {World.MaxScore}", 160, 66, P.White, P.Ink, 1);
         PixelFont.DrawCentered(f, w.Score >= World.MaxScore ? "A perfect keeper's record." : "Every light has more stories. Try for 100.", 160, 80, P.Haze, P.Ink);
@@ -218,6 +260,115 @@ public static class Renderer
         for (int i = 0; i < epilogue.Length; i++) PixelFont.DrawCentered(f, epilogue[i], 160, 104 + i * 11, P.White, P.Ink);
         PixelFont.DrawCentered(f, "Thanks for playing. Click to exit.", 160, 184, P.Haze, P.Ink);
     }
+
+    // ---- Fancy mode ------------------------------------------------------------------------
+
+    private static readonly Canvas Layer = new(World.W, World.H);
+    private static readonly Canvas Overlay = new(World.W, World.H);
+
+    /// <summary>
+    /// Composes the Fancy version of the frame into <paramref name="hi"/>, which must be <c>World.W * 4</c> by <c>World.H * 4</c>.
+    /// Rooms, characters and items come from the pre-rendered textured images; animated effects, text and the interface are
+    /// still drawn by the pixel renderer and laid on top. Anything missing from the image set falls back to the pixel art.
+    /// </summary>
+    public static void ComposeFancy(World w, Canvas hi)
+    {
+        const int K = Stylizer.K;
+        hi.Clear(P.Ink);
+        Overlay.Clear(default);
+        var icons = new List<(string Item, int X, int Y)>();
+
+        switch (w.Mode)
+        {
+            case Mode.Title:
+            case Mode.Ended:
+                Backdrop(hi, w);
+                Layer.Clear(default);
+                Canvas.NoDither = true;
+                DrawBeam(Layer, w.Time);
+                Canvas.NoDither = false;
+                FancyCompositor.OverlaySmooth(hi, Layer);
+                if (w.Mode == Mode.Title) DrawTitleText(w, Overlay); else DrawEndText(w, Overlay);
+                break;
+            default:
+                if (w.Room is { } room)
+                {
+                    DrawFancyScene(w, room, hi);
+                    DrawHud(w, Overlay, icons);
+                }
+                break;
+        }
+
+        DrawQuitDialog(w, Overlay);
+        DrawToast(w, Overlay);
+        FancyCompositor.OverlayCrisp(hi, Overlay);
+        foreach (var (item, x, y) in icons)
+        {
+            if (FancyAssets.Item(item) is { } img) FancyCompositor.Icon(hi, img, x * K, y * K);
+            else FancyCompositor.OverlayCrisp(hi, IconLayer(item, x, y));
+        }
+
+        Overlay.Clear(default);
+        DrawCursor(w, Overlay, icons = []);
+        foreach (var (item, x, y) in icons)
+            if (FancyAssets.Item(item) is { } img) FancyCompositor.Icon(hi, img, x * K, y * K);
+            else FancyCompositor.OverlayCrisp(hi, IconLayer(item, x, y));
+        FancyCompositor.OverlayCrisp(hi, Overlay);
+    }
+
+    private static Canvas IconLayer(string item, int x, int y)
+    {
+        Layer.Clear(default);
+        Layer.Blit(Items.Get(item).Icon, x, y);
+        return Layer;
+    }
+
+    private static void Backdrop(Canvas hi, World w)
+    {
+        if (FancyAssets.Title() is { } img) Array.Copy(img.Px, hi.Px, Math.Min(img.Px.Length, hi.Px.Length));
+        else
+        {
+            var lo = new Canvas(World.W, World.H);
+            DrawSky(lo, w.Time, lit: true, beam: false);
+            FancyCompositor.Enlarge(lo, hi);
+        }
+    }
+
+    private static void DrawFancyScene(World w, Room room, Canvas hi)
+    {
+        const int K = Stylizer.K;
+        float t = w.Time;
+        int rows = World.PlayH * K;
+
+        if (FancyAssets.Room(room.Id) is { } bg) Array.Copy(bg.Px, hi.Px, Math.Min(bg.Px.Length, rows * hi.W));
+        else FancyCompositor.Enlarge(room.Background, hi);
+
+        Layer.Clear(default);
+        Canvas.NoDither = true;
+        room.Animate(Layer, t);
+        Canvas.NoDither = false;
+        FancyCompositor.OverlaySmooth(hi, Layer);
+
+        foreach (var a in DrawOrder(w))
+        {
+            float scale = room.ScaleAt(a.Y) * a.SpriteScale;
+            if (FancyAssets.Sprite(a.Id, a.FrameIndex) is { } spr)
+                FancyCompositor.Sprite(hi, spr, a.X * K, a.Y * K, scale, a.FaceLeft);
+            else
+            {
+                Layer.Clear(default);
+                Layer.BlitScaled(a.Frame, (int)MathF.Round(a.X), (int)MathF.Round(a.Y), scale, a.FaceLeft);
+                FancyCompositor.OverlayCrisp(hi, Layer);
+            }
+        }
+
+        Layer.Clear(default);
+        Canvas.NoDither = true;
+        room.AnimateFront(Layer, t);
+        Canvas.NoDither = false;
+        FancyCompositor.OverlaySmooth(hi, Layer);
+
+        if (room.Fog > 0) FancyCompositor.Fog(hi, room.Fog, t, rows);
+        if (w.Brightness < 0.999f) hi.Brightness(w.Brightness, 0, rows);
+    }
 }
-
-

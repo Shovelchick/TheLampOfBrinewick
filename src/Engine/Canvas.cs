@@ -110,9 +110,23 @@ public sealed class Canvas
         }
     }
 
+    /// <summary>When set, dithers and gradients blend colours smoothly instead of using the ordered-dither pattern (used when generating the Fancy images).</summary>
+    public static bool NoDither { get; set; }
+
     /// <summary>Ordered-dither mix of two colours (a transparent colour leaves the pixel untouched); <paramref name="level"/> is 0..16 (16 = all <paramref name="b"/>).</summary>
     public void Dither(int x, int y, int w, int h, Color a, Color b, int level)
     {
+        if (NoDither)
+        {
+            if (b.A == 0) return;
+            for (int yy = y; yy < y + h; yy++)
+                for (int xx = x; xx < x + w; xx++)
+                {
+                    var under = a.A > 0 ? a : Get(xx, yy);
+                    if ((uint)xx < (uint)W && (uint)yy < (uint)H) Px[yy * W + xx] = under.A == 0 ? new Color(b.R, b.G, b.B, (byte)(b.A * Math.Clamp(level, 0, 16) / 16)) : Color.Lerp(under, b, Math.Clamp(level, 0, 16) / 16f);
+                }
+            return;
+        }
         for (int yy = y; yy < y + h; yy++)
             for (int xx = x; xx < x + w; xx++)
             {
@@ -129,6 +143,12 @@ public sealed class Canvas
             float t = h <= 1 ? 0 : (float)yy / (h - 1) * (stops.Length - 1);
             int i = Math.Min((int)t, stops.Length - 2);
             int level = (int)((t - i) * 16);
+            if (NoDither)
+            {
+                var mix = Color.Lerp(stops[i], stops[i + 1], t - i);
+                Rect(x, y + yy, w, 1, mix);
+                continue;
+            }
             for (int xx = x; xx < x + w; xx++)
                 Set(xx, y + yy, BayerAt(xx, y + yy) < level ? stops[i + 1] : stops[i]);
         }
@@ -197,7 +217,7 @@ public sealed class Canvas
     }
 
     /// <summary>Writes the canvas as a PNG, optionally enlarged by an integer factor.</summary>
-    public void SavePng(string path, int scale = 1)
+    public void SavePng(string path, int scale = 1, bool opaque = false, bool small = false)
     {
         int w = W * scale, h = H * scale;
         using var raw = new MemoryStream();
@@ -207,20 +227,79 @@ public sealed class Canvas
             for (int x = 0; x < w; x++)
             {
                 var p = Px[(y / scale) * W + x / scale];
-                raw.WriteByte(p.R); raw.WriteByte(p.G); raw.WriteByte(p.B); raw.WriteByte(p.A);
+                raw.WriteByte(p.R); raw.WriteByte(p.G); raw.WriteByte(p.B);
+                if (!opaque) raw.WriteByte(p.A);
             }
         }
         using var z = new MemoryStream();
-        using (var zl = new ZLibStream(z, CompressionLevel.Fastest, true)) zl.Write(raw.GetBuffer(), 0, (int)raw.Length);
+        using (var zl = new ZLibStream(z, small ? CompressionLevel.SmallestSize : CompressionLevel.Fastest, true)) zl.Write(raw.GetBuffer(), 0, (int)raw.Length);
 
         using var fs = File.Create(path);
         fs.Write([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
         var ihdr = new byte[13];
         WriteBe(ihdr, 0, w); WriteBe(ihdr, 4, h);
-        ihdr[8] = 8; ihdr[9] = 6;
+        ihdr[8] = 8; ihdr[9] = (byte)(opaque ? 2 : 6);
         Chunk(fs, "IHDR", ihdr);
         Chunk(fs, "IDAT", z.ToArray());
         Chunk(fs, "IEND", []);
+    }
+
+    /// <summary>Reads an 8-bit, non-interlaced RGB or RGBA PNG (the kind <see cref="SavePng"/> writes).</summary>
+    public static Canvas LoadPng(string path)
+    {
+        var d = File.ReadAllBytes(path);
+        int Be(int o) => (d[o] << 24) | (d[o + 1] << 16) | (d[o + 2] << 8) | d[o + 3];
+        if (d.Length < 33 || d[1] != 0x50) throw new InvalidDataException("Not a PNG: " + path);
+        int pos = 8, w = 0, h = 0, ct = 0;
+        using var idat = new MemoryStream();
+        while (pos + 8 <= d.Length)
+        {
+            int len = Be(pos);
+            string type = System.Text.Encoding.ASCII.GetString(d, pos + 4, 4);
+            int body = pos + 8;
+            if (type == "IHDR")
+            {
+                w = Be(body); h = Be(body + 4); ct = d[body + 9];
+                if (d[body + 8] != 8 || d[body + 12] != 0 || (ct != 2 && ct != 6)) throw new NotSupportedException("Unsupported PNG format: " + path);
+            }
+            else if (type == "IDAT") idat.Write(d, body, len);
+            else if (type == "IEND") break;
+            pos = body + len + 4;
+        }
+        idat.Position = 0;
+        int bpp = ct == 6 ? 4 : 3, stride = w * bpp;
+        var data = new byte[(stride + 1) * h];
+        using (var zl = new ZLibStream(idat, CompressionMode.Decompress)) zl.ReadExactly(data);
+
+        var cur = new byte[stride];
+        var prev = new byte[stride];
+        var c = new Canvas(w, h);
+        for (int y = 0; y < h; y++)
+        {
+            int f = data[y * (stride + 1)], row = y * (stride + 1) + 1;
+            for (int i = 0; i < stride; i++)
+            {
+                int a = i >= bpp ? cur[i - bpp] : 0, b = prev[i], cc = i >= bpp ? prev[i - bpp] : 0, x = data[row + i];
+                cur[i] = (byte)(f switch
+                {
+                    0 => x,
+                    1 => x + a,
+                    2 => x + b,
+                    3 => x + ((a + b) >> 1),
+                    _ => x + Paeth(a, b, cc),
+                });
+            }
+            for (int x = 0; x < w; x++)
+                c.Px[y * w + x] = new Color(cur[x * bpp], cur[x * bpp + 1], cur[x * bpp + 2], bpp == 4 ? cur[x * bpp + 3] : (byte)255);
+            (cur, prev) = (prev, cur);
+        }
+        return c;
+    }
+
+    private static int Paeth(int a, int b, int c)
+    {
+        int p = a + b - c, pa = Math.Abs(p - a), pb = Math.Abs(p - b), pc = Math.Abs(p - c);
+        return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
     }
 
     private static void WriteBe(byte[] b, int o, int v)

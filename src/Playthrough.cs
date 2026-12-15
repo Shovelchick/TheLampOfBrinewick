@@ -1,4 +1,6 @@
 using BrinewickLamp.Engine;
+using BrinewickLamp.Fancy;
+using BrinewickLamp.Story;
 
 namespace BrinewickLamp;
 
@@ -11,6 +13,7 @@ public static class Playthrough
     private static World _w = null!;
     private static string? _shots;
     private static readonly Canvas Frame = new(World.W, World.H);
+    private static readonly Canvas FrameHi = new(World.W * Stylizer.K, World.H * Stylizer.K);
     private static readonly HashSet<string> Asked = [];
 
     /// <summary>Runs the test; returns a process exit code.</summary>
@@ -34,6 +37,16 @@ public static class Playthrough
         Settle();
         Check(_w.Room.Id == "harbor", "game starts in the harbor");
         Check(_w.Flag("ferry_gone"), "ferry intro played");
+        if (FancyAssets.Available)
+        {
+            Renderer.ComposeFancy(_w, FrameHi);
+            Check(FrameHi.Px.Distinct().Count() > 1000, "Fancy harbor frame renders with plenty of detail");
+        }
+        if (FancyAssets.Available)
+        {
+            Renderer.ComposeFancy(_w, FrameHi);
+            Check(FrameHi.Px.Distinct().Count() > 1000, "Fancy harbor frame renders with plenty of detail");
+        }
         _w.AutoSkip = false;
         Shot("01-harbor");
         _w.AutoSkip = true;
@@ -130,8 +143,39 @@ public static class Playthrough
         _w.Tick(0.1f);
         Shot("10-end");
 
+        Console.WriteLine("Fancy mode");
+        CheckFancy(Check);
+
         Console.WriteLine(failures == 0 ? "\nSELFTEST PASSED" : $"\nSELFTEST FAILED ({failures} failures)");
         return failures == 0 ? 0 : 1;
+    }
+
+
+    // Fancy mode: the F10 toggle, the image set, and that the end card renders.
+    private static void CheckFancy(Action<bool, string> check)
+    {
+        check(FancyAssets.Available, "Fancy images found");
+        if (!FancyAssets.Available) return;
+
+        check(!_w.Fancy, "starts in pixel-art mode");
+        _w.ToggleFancy();
+        check(_w.Fancy, "F10 switches Fancy on");
+        _w.ToggleFancy();
+        check(!_w.Fancy, "F10 switches Fancy off again");
+
+        foreach (var room in _w.Rooms.Values)
+        {
+            var bg = FancyAssets.Room(room.Id);
+            check(bg is { W: World.W * Stylizer.K, H: World.PlayH * Stylizer.K }, $"image for room '{room.Id}'");
+            foreach (var a in room.Actors.Append(_w.Wren))
+                for (int i = 0; i < a.Frames.Length; i++)
+                    if (FancyAssets.Sprite(a.Id, i) is null) check(false, $"sprite {a.Id}/{i}");
+        }
+        check(FancyAssets.Title() is { W: World.W * Stylizer.K, H: World.H * Stylizer.K }, "title image");
+        check(Items.All.All(i => FancyAssets.Item(i.Id) is not null), "image for every item");
+
+        Renderer.ComposeFancy(_w, FrameHi);
+        check(FrameHi.Px.Distinct().Count() > 1000, "Fancy end card renders with plenty of detail");
     }
 
     // Picks the first dialogue option not yet asked; otherwise the last (the "leave" option).
@@ -171,5 +215,8 @@ public static class Playthrough
         if (_shots is null) return;
         Renderer.Compose(_w, Frame);
         Frame.SavePng(Path.Combine(_shots, name + ".png"), 3);
+        if (!FancyAssets.Available) return;
+        Renderer.ComposeFancy(_w, FrameHi);
+        FrameHi.SavePng(Path.Combine(_shots, name + "-fancy.png"), 1, opaque: true);
     }
 }

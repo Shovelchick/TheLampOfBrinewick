@@ -27,6 +27,7 @@
 | [Getting started](#getting-started)     |
 | [Running the game](#running-the-game)   |
 | [Controls](#controls)                   |
+| [Fancy mode](#fancy-mode)               |
 | [Self-test](#self-test)                 |
 | [Project layout](#project-layout)       |
 | [Built with](#built-with)               |
@@ -81,7 +82,28 @@ The window opens at 1280x800 and can be resized; the picture scales to fit.
 | `Esc`             | Cancel the current selection, or quit (asks to confirm)        |
 | `F1`              | Show help                                                      |
 | `F2`              | Show a hint for the current situation                          |
+| `F10`             | Toggle Fancy mode (textured graphics) on or off                |
 | `F11` / `Alt+Enter` | Toggle fullscreen                                            |
+
+## Fancy mode
+
+Press `F10` at any time (title screen included) to swap the pixel art for **Fancy**
+graphics: rooms, characters and inventory items are shown as 4x resolution
+textured images (stone, wood, sand, water, cloth, glowing lamplight) instead of
+the procedural 320x200 pixel art. Press `F10` again to switch back. The game
+plays identically in both modes; text and the interface stay in pixel style.
+
+The images live in [`assets/fancy`](assets/fancy) and are copied next to the game
+when it is built. If that folder is missing, `F10` just tells you so and the game
+stays in pixel-art mode. To regenerate the images after changing any procedural
+art:
+
+```powershell
+dotnet run --project src/BrinewickLamp.csproj -- --genfancy assets/fancy
+```
+
+See [`assets/fancy/README.md`](assets/fancy/README.md) for how the images are made
+and their license.
 
 ## Self-test
 
@@ -103,11 +125,13 @@ dotnet run --project src/BrinewickLamp.csproj -- --selftest --shots screenshots
 
 | Path                  | Contents                                                       |
 |-----------------------|----------------------------------------------------------------|
-| `src/Program.cs`      | Entry point, handles `--selftest`                              |
+| `src/Program.cs`      | Entry point, handles `--selftest` and `--genfancy`             |
 | `src/GameApp.cs`      | MonoGame host: window, input, presenting the frame             |
 | `src/Playthrough.cs`  | The headless self-test                                         |
 | `src/Engine/`         | Canvas, renderer, pixel font, palette, rooms, world, sound     |
 | `src/Story/`          | Rooms, items, sprites and the puzzle wiring                    |
+| `src/Fancy/`          | Fancy mode: image generator, loader and compositor             |
+| `assets/fancy/`       | The pre-rendered Fancy images (PNG)                            |
 | `docs/`               | Manual, changelog, roadmap and other project documents         |
 
 ## Built with
